@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Admin Absensi</title><link rel="stylesheet" href="style.css">
+</head><body>
+<div id="login" class="box" style="max-width:340px;margin:60px auto">
+  <h1 style="margin-top:0;font-size:1.2rem">Masuk admin</h1>
+  <div id="err" class="pesan gagal hide" role="alert"></div>
+  <form id="fl"><input type="password" id="pw" placeholder="Password" required autofocus><button type="submit">Masuk</button></form>
+</div>
+<div id="app" class="hide">
+  <div class="bar"><h1 id="judul">Data kehadiran</h1><button id="unduh">Unduh CSV (Excel)</button><button class="out" id="keluar">Keluar</button></div>
+  <div class="wrap"><div class="tbl"><table><thead><tr>
+    <th>Waktu Input</th><th>Nama</th><th>Kelompok</th><th>Kelas</th><th>Desa</th><th>Jam Hadir</th><th>Kesemangatan</th>
+  </tr></thead><tbody id="tb"></tbody></table></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);let pw='';
+const api=(q='')=>fetch('/api/admin'+q,{headers:{'x-admin-password':pw}});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function muat(){
+  const r=await api();if(!r.ok)throw 0;const {rows}=await r.json();
+  $('judul').textContent=`Data kehadiran (${rows.length})`;
+  $('tb').innerHTML=rows.length?rows.map(x=>`<tr>${[x.waktu,x.nama,x.kelompok,x.kelas,x.desa,x.jam,x.semangat].map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):'<tr><td colspan="7">Belum ada data.</td></tr>';
+}
+$('fl').addEventListener('submit',async e=>{e.preventDefault();pw=$('pw').value;
+  try{await muat();$('login').classList.add('hide');$('app').classList.remove('hide')}
+  catch{$('err').textContent='Password salah.';$('err').classList.remove('hide')}});
+$('unduh').onclick=async()=>{const r=await api('?format=csv');const u=URL.createObjectURL(await r.blob());
+  const a=document.createElement('a');a.href=u;a.download='absensi-'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(u)};
+$('keluar').onclick=()=>location.reload();
+</script></body></html>
