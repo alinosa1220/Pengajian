@@ -1,26 +1,34 @@
 import { getStore } from "@netlify/blobs";
 
-const HEAD = ["Waktu Input", "Nama", "Kelompok", "Kelas", "Desa", "Jam Hadir", "Kesemangatan"];
-const aman = (s) => (/^[=+\-@]/.test(s) ? "'" + s : s);
-const csvSel = (s) => `"${aman(String(s)).replace(/"/g, '""')}"`;
+const json = (o, s = 200) =>
+  new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
 
 export default async (req) => {
   const pass = Netlify.env.get("ADMIN_PASSWORD");
   const kirim = req.headers.get("x-admin-password") || "";
-  if (!pass || kirim !== pass)
-    return new Response(JSON.stringify({ error: "Password salah." }), { status: 401, headers: { "content-type": "application/json" } });
+  if (!pass || kirim !== pass) return json({ error: "Password salah." }, 401);
 
   const store = getStore({ name: "absensi", consistency: "strong" });
+
+  if (req.method === "DELETE") {
+    let b;
+    try { b = await req.json(); } catch { return json({ error: "Data tidak valid." }, 400); }
+    const ids = Array.isArray(b.ids) ? b.ids.filter((x) => typeof x === "string") : [];
+    await Promise.all(ids.map((id) => store.delete(id)));
+    return json({ ok: true, dihapus: ids.length });
+  }
+
   const { blobs } = await store.list();
   const keys = blobs.map((b) => b.key).sort().reverse(); // terbaru di atas
-  const rows = (await Promise.all(keys.map((k) => store.get(k, { type: "json" })))).filter(Boolean);
-
-  if (new URL(req.url).searchParams.get("format") === "csv") {
-    const baris = rows.map((r) => [r.waktu, r.nama, r.kelompok, r.kelas, r.desa, r.jam, r.semangat].map(csvSel).join(","));
-    const csv = "\uFEFF" + [HEAD.map(csvSel).join(","), ...baris.reverse()].join("\r\n");
-    return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8" } });
-  }
-  return new Response(JSON.stringify({ rows }), { headers: { "content-type": "application/json" } });
+  const rows = (
+    await Promise.all(
+      keys.map(async (k) => {
+        const v = await store.get(k, { type: "json" });
+        return v ? { id: k, ...v } : null;
+      })
+    )
+  ).filter(Boolean);
+  return json({ rows });
 };
 
 export const config = { path: "/api/admin" };
