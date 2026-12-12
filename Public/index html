@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Absensi Pengajian Muda-Mudi Gayo</title><link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>Absensi Kehadiran</h1><p id="acara">Pengajian Muda-Mudi Gayo</p></header>
+<main>
+<div id="pesan" class="pesan hide" role="status"></div>
+<form id="f" autocomplete="off">
+  <label for="nama">Nama</label><input id="nama" name="nama" required maxlength="100">
+  <div class="row">
+    <div><label for="kelompok">Kelompok</label><input id="kelompok" name="kelompok" required maxlength="100"></div>
+    <div><label for="kelas">Kelas</label><select id="kelas" name="kelas" required><option value="">Pilih kelas</option></select></div>
+  </div>
+  <label for="desa">Desa</label><select id="desa" name="desa" required><option value="">Pilih desa</option></select>
+  <label for="jam">Jam hadir</label><input id="jam" type="time" name="jam" required>
+  <label id="lsem" style="margin-bottom:8px">Kesemangatan hari ini</label>
+  <div class="semangat" id="sem" role="radiogroup" aria-labelledby="lsem"></div>
+  <input class="hp" tabindex="-1" name="website" aria-hidden="true">
+  <button id="kirim" type="submit">Catat kehadiran</button>
+</form>
+</main>
+<script>
+const $=id=>document.getElementById(id), EM={5:'🔥',4:'😄',3:'🙂',2:'😐',1:'😴'};
+function tampil(t,ok){const p=$('pesan');p.textContent=t;p.className='pesan '+(ok?'sukses':'gagal');p.scrollIntoView({block:'center'})}
+function isiJam(){const d=new Date();$('jam').value=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+isiJam();
+fetch('/api/absen').then(r=>r.json()).then(o=>{
+  $('acara').textContent=o.acara;
+  o.kelas.forEach(k=>$('kelas').add(new Option(k,k)));
+  o.desa.forEach(k=>$('desa').add(new Option(k,k)));
+  Object.keys(o.semangat).sort((a,b)=>b-a).forEach(k=>{
+    $('sem').insertAdjacentHTML('beforeend',`<input type="radio" name="semangat" id="s${k}" value="${k}" required><label for="s${k}"><span>${EM[k]}</span>${o.semangat[k]}</label>`);
+  });
+}).catch(()=>tampil('Gagal memuat form. Muat ulang halaman.',false));
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();const b=$('kirim');b.disabled=true;
+  try{
+    const r=await fetch('/api/absen',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData($('f'))))});
+    const j=await r.json();
+    if(r.ok){tampil('Alhamdulillah, kehadiran Anda sudah tercatat.',true);$('f').reset();isiJam()}
+    else tampil(j.error||'Gagal menyimpan.',false);
+  }catch{tampil('Koneksi bermasalah, coba lagi.',false)}
+  b.disabled=false;
+});
+</script></body></html>
