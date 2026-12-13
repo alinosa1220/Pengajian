@@ -41,6 +41,7 @@ details.kg small{color:#5b6f61}
       <div><label for="dari">Dari tanggal</label><input type="date" id="dari"></div>
       <div><label for="sampai">Sampai tanggal</label><input type="date" id="sampai"></div>
       <div><label for="fk">Kelompok</label><select id="fk"><option value="">Semua kelompok</option></select></div>
+      <div><label for="fd">Desa</label><select id="fd"><option value="">Semua desa</option></select></div>
       <div><label for="cari">Cari nama</label><input type="search" id="cari" placeholder="Ketik nama"></div>
       <div class="acts">
         <button class="mini" id="hariini" type="button">Hari ini</button>
@@ -49,6 +50,7 @@ details.kg small{color:#5b6f61}
       </div>
     </div>
     <div class="rekap" id="rekap"></div>
+    <div class="grup"><h2 id="jdesa">Desa yang hadir</h2><div id="gdesa"></div></div>
     <div class="grup"><h2 id="jgrup">Kelompok yang hadir</h2><div id="grup"></div></div>
     <div class="tbl"><table><thead><tr>
       <th>Waktu Input</th><th>Nama</th><th>Kelompok</th><th>Kelas</th><th>Desa</th><th>Jam Hadir</th><th>Kesemangatan</th><th></th>
@@ -60,19 +62,21 @@ details.kg small{color:#5b6f61}
 const $=id=>document.getElementById(id);let pw='',ALL=[],VIEW=[];
 const api=(m='GET',b)=>fetch('/api/admin',{method:m,headers:{'x-admin-password':pw,'content-type':'application/json'},body:b?JSON.stringify(b):undefined});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const kk=r=>String(r.kelompok||'-').trim().toLowerCase();
-async function muat(){const r=await api();if(!r.ok)throw 0;ALL=(await r.json()).rows;isiKelompok();terapkan()}
-function isiKelompok(){
-  const sel=$('fk'),cur=sel.value,m=new Map();
-  ALL.forEach(r=>{if(!m.has(kk(r)))m.set(kk(r),String(r.kelompok||'-').trim())});
+const kn=(r,f)=>String(r[f]||'-').trim().toLowerCase();
+const kk=r=>kn(r,'kelompok');
+async function muat(){const r=await api();if(!r.ok)throw 0;ALL=(await r.json()).rows;isiFilter();terapkan()}
+function isiSel(id,f,semua){
+  const sel=$(id),cur=sel.value,m=new Map();
+  ALL.forEach(r=>{if(!m.has(kn(r,f)))m.set(kn(r,f),String(r[f]||'-').trim())});
   const opts=[...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'id'));
-  sel.innerHTML='<option value="">Semua kelompok</option>'+opts.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
+  sel.innerHTML=`<option value="">${semua}</option>`+opts.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
   sel.value=m.has(cur)?cur:'';
 }
+function isiFilter(){isiSel('fk','kelompok','Semua kelompok');isiSel('fd','desa','Semua desa')}
 function terapkan(){
-  const d1=$('dari').value,d2=$('sampai').value,k=$('fk').value,q=$('cari').value.trim().toLowerCase();
+  const d1=$('dari').value,d2=$('sampai').value,k=$('fk').value,d=$('fd').value,q=$('cari').value.trim().toLowerCase();
   VIEW=ALL.filter(r=>{const t=(r.waktu||'').slice(0,10);
-    return(!d1||t>=d1)&&(!d2||t<=d2)&&(!k||kk(r)===k)&&(!q||(r.nama||'').toLowerCase().includes(q))});
+    return(!d1||t>=d1)&&(!d2||t<=d2)&&(!k||kn(r,'kelompok')===k)&&(!d||kn(r,'desa')===d)&&(!q||(r.nama||'').toLowerCase().includes(q))});
   render();
 }
 function rekap(judul,f){
@@ -81,35 +85,39 @@ function rekap(judul,f){
   const rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
   return `<div class="rk"><h3>${judul}</h3><table>${rows.length?rows.map(([k,v])=>`<tr><td>${esc(lab[k])}</td><td class="n">${v}</td></tr>`).join(''):'<tr><td>-</td><td class="n">0</td></tr>'}</table></div>`;
 }
-function perKelompok(){
+function grup(f,idJudul,idIsi,judul,info){
   const g=new Map();
-  VIEW.forEach(r=>{const k=kk(r);if(!g.has(k))g.set(k,{l:String(r.kelompok||'-').trim(),rows:[]});g.get(k).rows.push(r)});
+  VIEW.forEach(r=>{const k=kn(r,f);if(!g.has(k))g.set(k,{l:String(r[f]||'-').trim(),rows:[]});g.get(k).rows.push(r)});
   const list=[...g.values()].sort((a,b)=>a.l.localeCompare(b.l,'id'));
-  $('jgrup').textContent=`Kelompok yang hadir (${list.length} kelompok)`;
-  $('grup').innerHTML=list.length?list.map(x=>{
+  $(idJudul).textContent=`${judul} (${list.length} ${f})`;
+  $(idIsi).innerHTML=list.length?list.map(x=>{
     const rows=[...x.rows].sort((a,b)=>String(a.nama).localeCompare(String(b.nama),'id'));
-    return `<details class="kg"><summary><b>${esc(x.l)}</b><span class="bdg">${rows.length} hadir</span></summary><ul>${rows.map(r=>`<li>${esc(r.nama)} <small>· ${esc(r.kelas)} · ${esc(r.desa)} · ${esc(r.jam)}</small></li>`).join('')}</ul></details>`}).join(''):'<p>Belum ada kelompok yang hadir.</p>';
+    return `<details class="kg"><summary><b>${esc(x.l)}</b><span class="bdg">${rows.length} hadir</span></summary><ul>${rows.map(r=>`<li>${esc(r.nama)} <small>· ${info(r).map(esc).join(' · ')}</small></li>`).join('')}</ul></details>`}).join(''):`<p>Belum ada ${f} yang hadir.</p>`;
+}
+function perGrup(){
+  grup('desa','jdesa','gdesa','Desa yang hadir',r=>[r.kelompok,r.kelas,r.jam]);
+  grup('kelompok','jgrup','grup','Kelompok yang hadir',r=>[r.kelas,r.desa,r.jam]);
 }
 function render(){
   $('judul').textContent=`Data kehadiran (${VIEW.length} dari ${ALL.length})`;
   $('rekap').innerHTML=rekap('Per desa','desa')+rekap('Per kelas','kelas')+rekap('Per kelompok','kelompok')+rekap('Kesemangatan','semangat');
-  perKelompok();
+  perGrup();
   $('tb').innerHTML=VIEW.length?VIEW.map(x=>`<tr>${[x.waktu,x.nama,x.kelompok,x.kelas,x.desa,x.jam,x.semangat].map(v=>`<td>${esc(v)}</td>`).join('')}<td><button class="mini del" data-id="${esc(x.id)}">Hapus</button></td></tr>`).join(''):'<tr><td colspan="8">Tidak ada data.</td></tr>';
 }
 async function hapus(ids){
   const r=await api('DELETE',{ids});
   if(!r.ok){alert('Gagal menghapus. Coba lagi.');return}
-  const s=new Set(ids);ALL=ALL.filter(x=>!s.has(x.id));isiKelompok();terapkan();
+  const s=new Set(ids);ALL=ALL.filter(x=>!s.has(x.id));isiFilter();terapkan();
 }
 $('tb').addEventListener('click',e=>{const b=e.target.closest('.del');if(!b)return;
   const x=ALL.find(r=>r.id===b.dataset.id);
   if(x&&confirm(`Hapus data "${x.nama}"? Tindakan ini tidak bisa dibatalkan.`))hapus([x.id])});
 $('hapusSemua').onclick=()=>{if(!VIEW.length)return;
   if(confirm(`Hapus ${VIEW.length} data yang sedang tampil? Tindakan ini tidak bisa dibatalkan. Unduh CSV dulu sebagai cadangan.`))hapus(VIEW.map(r=>r.id))};
-['dari','sampai','fk'].forEach(i=>$(i).addEventListener('change',terapkan));
+['dari','sampai','fk','fd'].forEach(i=>$(i).addEventListener('change',terapkan));
 $('cari').addEventListener('input',terapkan);
 $('hariini').onclick=()=>{const t=new Date(Date.now()+7*3600e3).toISOString().slice(0,10);$('dari').value=t;$('sampai').value=t;terapkan()};
-$('reset').onclick=()=>{$('dari').value='';$('sampai').value='';$('fk').value='';$('cari').value='';terapkan()};
+$('reset').onclick=()=>{$('dari').value='';$('sampai').value='';$('fk').value='';$('fd').value='';$('cari').value='';terapkan()};
 $('segar').onclick=()=>muat().catch(()=>alert('Gagal memuat data.'));
 $('fl').addEventListener('submit',async e=>{e.preventDefault();pw=$('pw').value;
   try{await muat();$('login').classList.add('hide');$('app').classList.remove('hide')}
